@@ -18,6 +18,8 @@ import { useMasterStore } from '@/lib/store/master'
 import { useWhatsAppStore } from '@/lib/store/whatsapp'
 import { toast } from 'sonner'
 import { downloadEvJobPdf } from '@/lib/pdf'
+import { FieldCapture } from '@/components/field-capture'
+import { kindOf } from '@/lib/fieldsync/office'
 
 const progress = ['Created', 'Assigned', 'In Progress', 'Completed', 'Invoiced', 'Closed']
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-MY') : 'Not set')
@@ -211,6 +213,7 @@ export default function JobDetail() {
             {tab === 'checklist' && (
               <section className="content-card">
                 <h2>Checklist and evidence</h2>
+                <FieldCapture job={job} kind={kindOf(type)} />
                 {store.answers.filter(a => a.jobId === job.id).length || attachments.length ? (
                   <ul className="plain-list">
                     {store.answers.filter(a => a.jobId === job.id).map(a => <li key={a.itemId}>{store.checklistItems.find(c => c.id === a.itemId)?.label ?? a.itemId}: <strong>{a.value}</strong></li>)}
