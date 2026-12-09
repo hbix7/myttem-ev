@@ -9,7 +9,7 @@ export async function PUT(req: Request) {
   const denied = unauthorised(req); if (denied) return denied
   const body = await req.json().catch(() => null) as { technicians?: FieldTechnician[]; jobs?: FieldJob[]; appliedSeq?: number } | null
   if (!body || !Array.isArray(body.jobs) || !Array.isArray(body.technicians)) return json(req, { error: 'Expected { technicians, jobs, appliedSeq }' }, 400)
-  return json(req, putSnapshot({ technicians: body.technicians, jobs: body.jobs, appliedSeq: Number(body.appliedSeq) || 0 }))
+  return json(req, await putSnapshot({ technicians: body.technicians, jobs: body.jobs, appliedSeq: Number(body.appliedSeq) || 0 }))
 }
 
 export const OPTIONS = preflight

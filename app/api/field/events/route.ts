@@ -13,15 +13,15 @@ export async function POST(req: Request) {
   const body = await req.json().catch(() => null) as { events?: Partial<FieldEvent>[]; technicianId?: string } | null
   const events = Array.isArray(body?.events) ? body!.events.slice(0, 500) : []
   if (!events.every(valid)) return json(req, { error: 'Bad event in batch' }, 400)
-  const results = addEvents(events as FieldEvent[])
-  return json(req, { results, snapshot: jobsFor(body?.technicianId || (events[0] as FieldEvent | undefined)?.technicianId || null) })
+  const results = await addEvents(events as FieldEvent[])
+  return json(req, { results, snapshot: await jobsFor(body?.technicianId || (events[0] as FieldEvent | undefined)?.technicianId || null) })
 }
 
 /** The office app pulls events it has not applied yet (?after=seq). */
-export function GET(req: Request) {
+export async function GET(req: Request) {
   const denied = unauthorised(req); if (denied) return denied
   const after = Number(new URL(req.url).searchParams.get('after') || 0)
-  return json(req, eventsAfter(Number.isFinite(after) ? after : 0))
+  return json(req, await eventsAfter(Number.isFinite(after) ? after : 0))
 }
 
 export const OPTIONS = preflight
