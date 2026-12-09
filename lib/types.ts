@@ -15,7 +15,7 @@ export interface Job { id:Id; tenant_id?:string; completedAt?:string; jobSheetId
 export type JobSize = 'Big'|'Small'
 export type SlotKind = 'BIG'|'SMALL'|'ASSESSMENT'
 export type ScheduleState = 'Draft'|'Confirmed'
-export interface BookingOptions { preferred:string; options:[string,string,string]; recommended?:string }
+export interface BookingOptions { preferred:string; options:string[]; recommended?:string }
 export interface Team { id:Id; name:string; colour:string; active:boolean; memberIds:Id[] }
 export interface CoverageArea { area:string; postcodes:string[]; lat:number; lng:number; active:boolean }
 export interface BaseLocation { name:string; lat:number; lng:number }
@@ -27,7 +27,7 @@ export interface EvAssessment { photos:number; measurements:string; remarks:stri
 export type ChargerType = 'Phase 1'|'Phase 3'
 export type PoStatus = 'Pending'|'Received'|'Cancelled'
 export type CaseFlag = 'Active'|'Cancelled'|'Superseded'
-export interface EvCase { status:EvStatus; at:Partial<Record<EvMilestone,string>>; vehicle?:string; chargerModel?:string; assessment?:EvAssessment; quoteId?:string; followUps:number; callTask?:boolean; outcome?:'Accepted'|'Declined'|'No response'; payment?:{amount:number;date:string;ref:string}; bookingToken?:string; installJobId?:string; invoiceId?:string; invoicedAmt?:number; claimableAmt?:number; chargerType?:ChargerType; inspectionProposed?:string; inspectionActual?:string; installationDate?:string; poStatus?:PoStatus; poNumber?:string; caseFlag?:CaseFlag; revisionOf?:Id; revisionLabel?:string; notes?:string; legacy?:boolean; deadlineAdjust?:Record<string,{dueAt:string;original:string;reason:string;by:string}> }
+export interface EvCase { status:EvStatus; at:Partial<Record<EvMilestone,string>>; vehicle?:string; chargerModel?:string; assessment?:EvAssessment; quoteId?:string; followUps:number; callTask?:boolean; outcome?:'Accepted'|'Declined'|'No response'; payment?:{amount:number;date:string;ref:string}; bookingToken?:string; assessmentAt?:string; assessmentField?:import('./fieldsync/contract').FieldProgress; invoiceId?:string; invoicedAmt?:number; claimableAmt?:number; chargerType?:ChargerType; inspectionProposed?:string; inspectionActual?:string; installationDate?:string; poStatus?:PoStatus; poNumber?:string; caseFlag?:CaseFlag; revisionOf?:Id; revisionLabel?:string; notes?:string; legacy?:boolean; deadlineAdjust?:Record<string,{dueAt:string;original:string;reason:string;by:string}> }
 export interface SchedulingOverride { reason:string; rules:string[]; by:Id; at:string }
 export interface JobHistory { id:Id; jobId:Id; userId:Id; event:string; fromStatus?:JobStatus; toStatus?:JobStatus; comment?:string; at:string }
 export interface Attachment { id:Id; jobId:Id; kind:'photo'|'signature'|'chop'|'other'; name:string; dataUrl?:string; at:string }

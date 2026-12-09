@@ -12,7 +12,8 @@ import { addDays, fmtDate, todayMy } from '@/lib/scheduling'
 import { suggestDates } from '@/lib/suggest'
 import type { BookingOptions } from '@/lib/types'
 
-const SLOT_LABELS = ['Preferred', 'Alternative 1', 'Alternative 2', 'Alternative 3']
+const SLOT_LABELS = ['Preferred', 'Alternative']
+const PICK_COUNT = SLOT_LABELS.length
 const SHORT_DATE = { weekday: 'short', day: 'numeric', month: 'short' } as const
 const LONG_DATE = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } as const
 
@@ -57,7 +58,7 @@ export default function BookingPage() {
   const [error, setError] = useState('')
 
   const parent = env.jobs.find(j => j.ev?.bookingToken === token)
-  const installJob = env.jobs.find(j => j.id === parent?.ev?.installJobId)
+  const installJob = parent
   const today = todayMy(getNow())
   const days = useMemo(() => Array.from({ length: 21 }, (_, i) => addDays(today, i + 1)), [today])
   // Travel distance is a scheduling concern for staff to review at confirmation; it must not hide dates from the customer.
@@ -112,19 +113,19 @@ export default function BookingPage() {
     )
   }
 
-  const remaining = 4 - picked.length
+  const remaining = PICK_COUNT - picked.length
 
   const toggle = (d: string) => {
     setError('')
-    setPicked(p => (p.includes(d) ? p.filter(x => x !== d) : p.length >= 4 ? p : [...p, d]))
+    setPicked(p => (p.includes(d) ? p.filter(x => x !== d) : p.length >= PICK_COUNT ? p : [...p, d]))
   }
   const confirm = () => {
-    if (picked.length !== 4) return setError('Please choose 4 dates: your preferred date first, then 3 alternatives.')
+    if (picked.length !== PICK_COUNT) return setError('Please choose 2 dates: your preferred date first, then 1 alternative.')
     const [preferred, ...options] = picked
     const available = picked.find(d => byDate[d]?.rating !== 'Not available')
     if (!available) return setError('None of these dates are available. Please choose different dates.')
     const best = suggestions.find(s => s.rating === 'Recommended')?.date
-    const bookingOptions: BookingOptions = { preferred, options: options as BookingOptions['options'], recommended: best }
+    const bookingOptions: BookingOptions = { preferred, options, recommended: best }
     const r = submit(token, bookingOptions, available)
     setError(r.ok ? '' : r.message)
   }
@@ -142,7 +143,7 @@ export default function BookingPage() {
 
         <ol className="bk-steps">
           <li><b>1</b>Tap the date you would like most. This is your preferred date.</li>
-          <li><b>2</b>Tap 3 more dates as alternatives.</li>
+          <li><b>2</b>Tap 1 more date as your alternative.</li>
           <li><b>3</b>Send them to us and we will confirm one.</li>
         </ol>
 
