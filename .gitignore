@@ -25,5 +25,5 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-# field sync data
+# field sync data (legacy local file; now stored in Neon)
 /.data/
