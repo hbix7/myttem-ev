@@ -4,7 +4,7 @@ import type { FieldEvent } from '@/lib/fieldsync/contract'
 
 export const dynamic = 'force-dynamic'
 
-const TYPES = new Set(['start', 'checklist', 'photo', 'measurements', 'serial', 'signature', 'chop', 'notes', 'end', 'complete'])
+const TYPES = new Set(['start', 'checklist', 'photo', 'measurements', 'serial', 'signature', 'chop', 'notes', 'form', 'end', 'complete'])
 const valid = (e: Partial<FieldEvent>): e is FieldEvent => typeof e?.id === 'string' && typeof e.jobId === 'string' && typeof e.technicianId === 'string' && TYPES.has(String(e.type)) && typeof e.at === 'string' && (e.value === undefined || (typeof e.value === 'string' && e.value.length <= 4000))
 
 /** Myttem Field sends what the technician did. Returns a result per event and the technician's jobs after applying them. */

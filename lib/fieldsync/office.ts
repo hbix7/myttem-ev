@@ -2,7 +2,8 @@
 import { toast } from 'sonner'
 import { useStore } from '@/lib/store'
 import { useFieldStore } from '@/lib/store/field'
-import { recordAssessment, evOnInstalled } from '@/lib/ev'
+import { recordAssessment, evOnInstalled, principalCode } from '@/lib/ev'
+import { installFormFor } from '@/lib/store/installforms'
 import { getNow } from '@/lib/clock'
 import type { AppState, Attachment, Job, JobType } from '@/lib/types'
 import { applyFieldEvent, CONTRACT_VERSION, emptyProgress, type FieldJob, type FieldKind, type FieldSnapshot, type StoredFieldEvent } from './contract'
@@ -24,6 +25,7 @@ export function toFieldJob(j: Job, s: Pick<AppState, 'customers' | 'sites' | 'jo
     siteName: site?.name || '', address: j.contactAddress || site?.address || '', area: site?.area || '', lat: site?.lat, lng: site?.lng,
     scheduledAt: j.scheduledAt, slaDue: j.slaDue, officeRemarks: j.remarks || '', technicianId: j.technicianId || '',
     startTime: j.startTime, endTime: j.endTime, completedAt: j.completedAt, field: j.field ?? emptyProgress(), version: 0,
+    installForm: kindOf(t) === 'installation' ? installFormFor(principalCode(j.principalId)) : undefined,
   }
 }
 
@@ -33,7 +35,7 @@ export function buildSnapshot(s: AppState): Omit<FieldSnapshot, 'version' | 'upd
   return { contract: CONTRACT_VERSION, technicians, jobs: s.jobs.filter(j => onPhone(j) && ids.has(j.technicianId!)).map(j => toFieldJob(j, s)) }
 }
 
-const describe = (ev: StoredFieldEvent) => ({ start: 'started work', end: 'stopped the job timer', complete: 'completed the job', signature: `captured the customer signature (${ev.value})`, photo: `${ev.value === 'false' ? 'removed' : 'took'} photo "${ev.key}"`, chop: 'captured the company chop', checklist: `${ev.value === 'false' ? 'unticked' : 'ticked'} a checklist item`, measurements: 'updated measurements', serial: `recorded charger serial ${ev.value}`, notes: 'updated site notes' }[ev.type])
+const describe = (ev: StoredFieldEvent) => ({ start: 'started work', end: 'stopped the job timer', complete: 'completed the job', signature: `captured the customer signature (${ev.value})`, photo: `${ev.value === 'false' ? 'removed' : 'took'} photo "${ev.key}"`, chop: 'captured the company chop', checklist: `${ev.value === 'false' ? 'unticked' : 'ticked'} a checklist item`, measurements: 'updated measurements', serial: `recorded charger serial ${ev.value}`, notes: 'updated site notes', form: 'updated the installation form' }[ev.type])
 
 /** Applies one phone event to the office records. Must stay synchronous so the cursor and the store move together. */
 export function applyEventToOffice(ev: StoredFieldEvent) {

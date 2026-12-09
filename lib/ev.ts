@@ -5,6 +5,7 @@ import { inferLocation } from '@/lib/location'
 import { dispatch } from '@/lib/messaging'
 import { buildPdfDataUrl } from '@/lib/export'
 import { buildDocLines, docFileName, docTitle, type EvDocType } from '@/lib/evdocs'
+import { installFormFor } from '@/lib/store/installforms'
 import type { EvCase, EvMilestone, EvStatus, GeneratedDocument, Job, Settings } from '@/lib/types'
 
 export const EV_STAGES: EvStatus[] = ['Lead', 'Assessed', 'Quoted', 'Follow-up', 'Accepted', 'Paid', 'Scheduled', 'Installed', 'Invoiced', 'Closed']
@@ -163,7 +164,9 @@ function makeDoc(jobId: string, type: EvDocType, send: boolean, installChecks?: 
   const site = s.sites.find(x => x.id === job.siteId)
   const tech = s.users.find(u => u.id === job.technicianId)?.name
   const quote = job.ev?.quoteId ? useCommercialStore.getState().quotations.find(q => q.id === job.ev?.quoteId) : undefined
-  const ctx = { job, principal: code, customer, site, technician: tech, quoteNo: quote?.quoteNo, quoteTotal: quote?.total, installChecks }
+  const template = type === 'Installation Report' ? installFormFor(code) : undefined
+  const form = template && job.field?.form ? { template, values: job.field.form } : undefined
+  const ctx = { job, principal: code, customer, site, technician: tech, quoteNo: quote?.quoteNo, quoteTotal: quote?.total, installChecks, form }
   const dataUrl = buildPdfDataUrl(docTitle(type, code), buildDocLines(type, ctx))
   const principalName = s.principals.find(p => p.id === job.principalId)?.name
   const doc: GeneratedDocument = { id: crypto.randomUUID(), jobId, docType: type, principal: principalName, createdAt: nowIso(), status: send ? 'Sent' : 'Generated', fileName: docFileName(type, ctx), dataUrl, sentTo: send ? [principalName || code, customer?.email].filter(Boolean) as string[] : undefined }
