@@ -1,4 +1,5 @@
 import type { Customer, Job, Site } from './types'
+import { fieldVisible, showValue, testKey, testResultKey, type InstallFormTemplate } from './fieldsync/contract'
 
 export type EvDocType = 'Technical Assessment Form' | 'Installation Report'
 export type PrincipalCodeEv = 'UPE' | 'PROTON' | 'CHARGESINI' | 'ZEEKR' | 'SANGITECH'
@@ -46,7 +47,26 @@ export const EV_TEMPLATES: EvTemplate[] = (['UPE', 'PROTON', 'CHARGESINI', 'ZEEK
   }))
 ))
 
-export interface DocContext { job: Job; principal: PrincipalCodeEv; customer?: Customer; site?: Site; technician?: string; quoteNo?: string; quoteTotal?: number; installChecks?: Record<string, boolean> }
+export interface DocContext { job: Job; principal: PrincipalCodeEv; customer?: Customer; site?: Site; technician?: string; quoteNo?: string; quoteTotal?: number; installChecks?: Record<string, boolean>; form?: { template: InstallFormTemplate; values: Record<string, string> } }
+
+/** The principal's installation form, filled in, as report lines. */
+export function formLines(t: InstallFormTemplate, values: Record<string, string>, notes?: string): string[] {
+  const out: string[] = []
+  t.sections.forEach(sec => {
+    out.push('', sec.title)
+    sec.fields.filter(f => fieldVisible(f, values)).forEach(f => {
+      const v = showValue(f, values)
+      if (f.type === 'custom') { if (v) out.push(`- ${v}`) } else out.push(`- ${f.label}: ${v}`)
+    })
+  })
+  out.push('', 'Testing and commissioning')
+  t.tests.forEach(x => {
+    const result = values[testResultKey(x.id)]
+    out.push(`- ${x.label}: ${values[testKey(x.id)] || '—'}${result ? ` (${result}${x.result?.unit ? ` ${x.result.unit}` : ''})` : ''}`)
+  })
+  out.push('', 'Remarks', notes || 'None')
+  return out
+}
 
 export function docFileName(type: EvDocType, ctx: DocContext) {
   return `${ctx.job.jobNo}-${type === 'Technical Assessment Form' ? 'TAF' : 'installation-report'}-${ctx.principal.toLowerCase()}.pdf`
@@ -83,8 +103,11 @@ export function buildDocLines(type: EvDocType, ctx: DocContext): string[] {
     lines.push(`Installed by: ${ctx.technician || 'Not recorded'}`)
     lines.push(`Installation date: ${ev?.at.installed ? ev.at.installed.slice(0, 10) : 'Not recorded'}`)
     if (ctx.quoteNo) lines.push(`Quotation: ${ctx.quoteNo}${ctx.quoteTotal ? ` (RM ${ctx.quoteTotal.toFixed(2)})` : ''}`)
-    lines.push('', 'Installation checklist')
-    INSTALL_CHECKS.forEach(c => lines.push(`- ${c}: ${yesNo(ctx.installChecks?.[c] ?? true)}`))
+    if (ctx.form) lines.push(...formLines(ctx.form.template, ctx.form.values, job.field?.notes))
+    else {
+      lines.push('', 'Installation checklist')
+      INSTALL_CHECKS.forEach(c => lines.push(`- ${c}: ${yesNo(ctx.installChecks?.[c] ?? true)}`))
+    }
     lines.push('', 'Customer sign-off: Obtained on site')
   }
   if (PROVISIONAL.has(principal)) lines.push('', 'Note: this principal layout is provisional and not yet confirmed.')
