@@ -145,13 +145,10 @@ export function evOnScheduled(jobId: string) {
     patchCase(jobId, { milestone: 'booked' })
     email(jobId, 'Your assessment date is confirmed', 'Assessment date confirmation')
   }
-  if (job.parentJobId) {
-    const parent = findJob(job.parentJobId)
-    if (parent?.ev && ['Paid', 'Scheduled'].includes(parent.ev.status)) {
-      patchCase(parent.id, { status: 'Scheduled', milestone: 'scheduled' })
-      note(parent.id, 'Installation scheduled', job.scheduledAt)
-      email(parent.id, 'Your installation is confirmed', 'Installation date confirmation')
-    }
+  if (job.ev && ['Paid', 'Scheduled'].includes(job.ev.status)) {
+    patchCase(jobId, { status: 'Scheduled', milestone: 'scheduled' })
+    note(jobId, 'Installation scheduled', job.scheduledAt)
+    email(jobId, 'Your installation is confirmed', 'Installation date confirmation')
   }
 }
 
@@ -235,24 +232,30 @@ export function recordPayment(jobId: string, payment: { amount: number; date: st
   if (!job?.ev || job.ev.status !== 'Accepted') return { ok: false, message: 'Payment can only be recorded after the customer accepts.' }
   if (!(payment.amount > 0) || !payment.ref.trim()) return { ok: false, message: 'Enter the amount received and a payment reference.' }
   const token = `evb-${job.jobNo.toLowerCase()}`
-  const installId = core().createJob({ subject: `EV charger installation: ${core().customers.find(c => c.id === job.customerId)?.name || job.jobNo}`, customerId: job.customerId, siteId: job.siteId, jobTypeId: 'jt4', channel: 'Portal', principalId: job.principalId, parentJobId: job.id })
-  core().updateJob(installId, { selfService: false })
-  patchCase(jobId, { status: 'Paid', milestone: 'paid', payment, bookingToken: token, installJobId: installId })
+  // The same job carries on into installation: park the assessment-phase schedule and field capture, then reopen it for booking.
+  core().updateJob(jobId, {
+    status: 'Created', technicianId: undefined, teamId: undefined, scheduledAt: undefined, scheduleState: undefined, bookingOptions: undefined,
+    startTime: undefined, endTime: undefined, completedAt: undefined, field: undefined, selfService: true, jobSize: 'Big', slot: 'BIG',
+    ev: { ...job.ev, assessmentAt: job.scheduledAt, assessmentField: job.field },
+  })
+  patchCase(jobId, { status: 'Paid', milestone: 'paid', payment, bookingToken: token })
   note(jobId, 'Payment received', `RM ${payment.amount.toFixed(2)}, ref ${payment.ref}`)
   email(jobId, 'Payment received: choose your installation date', 'Booking link')
   return { ok: true, message: 'Payment recorded. Booking link sent to the customer.' }
 }
 
-export function evOnInstalled(installJobId: string) {
-  const inst = findJob(installJobId)
-  const parent = inst?.parentJobId ? findJob(inst.parentJobId) : undefined
-  if (!inst || !parent?.ev || ['Installed', 'Invoiced', 'Closed'].includes(parent.ev.status)) return
-  useStore.setState(st => ({ jobs: st.jobs.map(j => j.id === installJobId && j.status !== 'Completed' ? { ...j, status: 'Completed', completedAt: nowIso(), endTime: j.endTime || nowIso() } : j) }))
-  patchCase(parent.id, { status: 'Installed', milestone: 'installed' })
-  note(parent.id, 'Installation completed')
-  makeDoc(parent.id, 'Installation Report', true)
-  patchCase(parent.id, { milestone: 'report' })
+export function evOnInstalled(jobId: string) {
+  const job = findJob(jobId)
+  if (!job?.ev || !['Paid', 'Scheduled'].includes(job.ev.status)) return
+  useStore.setState(st => ({ jobs: st.jobs.map(j => j.id === jobId && j.status !== 'Completed' ? { ...j, status: 'Completed', completedAt: nowIso(), endTime: j.endTime || nowIso() } : j) }))
+  patchCase(jobId, { status: 'Installed', milestone: 'installed' })
+  note(jobId, 'Installation completed')
+  makeDoc(jobId, 'Installation Report', true)
+  patchCase(jobId, { milestone: 'report' })
 }
+
+/** An EV job is in its installation phase once the customer has paid. Its assessment is behind it. */
+export const isInstallPhase = (job: Pick<Job, 'ev'>) => !!job.ev && ['Paid', 'Scheduled', 'Installed', 'Invoiced', 'Closed'].includes(job.ev.status)
 
 export function raiseEvInvoice(jobId: string) {
   const job = findJob(jobId)

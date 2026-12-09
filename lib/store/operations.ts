@@ -58,7 +58,7 @@ const rules=violations.map(v=>v.message)
 note(jobId,'Scheduling override',`${rules.join(' ')} Reason: ${reason}`)
 core.updateJob(jobId,{schedulingOverride:{reason:reason!,rules,by:core.currentUserId,at:getNow().toISOString()}})
 }else core.updateJob(jobId,{schedulingOverride:undefined})
-if(wasDraft&&job.selfService)evOnScheduled(jobId)
+if((wasDraft&&job.selfService)||(job.ev&&['Paid','Scheduled'].includes(job.ev.status)))evOnScheduled(jobId)
 else if(from)dispatch(jobId,'Reschedule confirmation',`Your appointment moved to ${fmtDate(date)} ${time}`)
 return {ok:true,overridden:violations.length>0}},
 toggleDayOff:(technicianId,date)=>{
@@ -67,11 +67,10 @@ if(!isOnline())return {ok:false,reason:'offline',message:'No connection. Availab
 set(s=>{const a=s.techAvailability[technicianId];if(!a)return s;const off=a.daysOff.includes(date);return {techAvailability:{...s.techAvailability,[technicianId]:{...a,daysOff:off?a.daysOff.filter(d=>d!==date):[...a.daysOff,date]}}}})
 return {ok:true,overridden:false}},
 submitBooking:(token,bookingOptions,chosenDate)=>{
-const core=useStore.getState();const parent=core.jobs.find(j=>j.ev?.bookingToken===token);const installId=parent?.ev?.installJobId
-if(!parent||!installId)return {ok:false,reason:'missing',message:'This booking link is not active.'}
-const job=core.jobs.find(j=>j.id===installId)!
+const core=useStore.getState();const job=core.jobs.find(j=>j.ev?.bookingToken===token);const installId=job?.id
+if(!job||!installId||job.ev?.status!=='Paid')return {ok:false,reason:'missing',message:'This booking link is not active.'}
 const dates=[bookingOptions.preferred,...bookingOptions.options]
-if(dates.some(d=>!d)||new Set(dates).size!==4)return {ok:false,reason:'invalid',message:'Choose a preferred date and three different alternative dates.'}
+if(dates.length!==2||dates.some(d=>!d)||new Set(dates).size!==2)return {ok:false,reason:'invalid',message:'Choose a preferred date and one different alternative date.'}
 const env=envOf(get().teams,get().techAvailability)
 const team=get().teams.filter(t=>t.memberIds.length>0).map(t=>({t,r:checkTeamPlacement(env,job,t,chosenDate,'10:00')})).sort((a,b)=>a.r.filter(isBlocking).length-b.r.filter(isBlocking).length)[0]?.t
 if(!team)return {ok:false,reason:'unavailable',message:'No team is available. Please call us.'}

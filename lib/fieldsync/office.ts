@@ -2,7 +2,7 @@
 import { toast } from 'sonner'
 import { useStore } from '@/lib/store'
 import { useFieldStore } from '@/lib/store/field'
-import { recordAssessment, evOnInstalled, principalCode } from '@/lib/ev'
+import { recordAssessment, evOnInstalled, principalCode, isInstallPhase } from '@/lib/ev'
 import { installFormFor } from '@/lib/store/installforms'
 import { getNow } from '@/lib/clock'
 import type { AppState, Attachment, Job, JobType } from '@/lib/types'
@@ -10,7 +10,7 @@ import { applyFieldEvent, CONTRACT_VERSION, emptyProgress, type FieldJob, type F
 
 /* Office side of the link with Myttem Field: turns office records into what phones see, and phone events into office records. */
 
-export const kindOf = (t?: JobType): FieldKind => t?.evKind === 'Assessment' ? 'assessment' : t?.evKind === 'Installation' ? 'installation' : t?.code === 'BRK' || /break/i.test(t?.name || '') ? 'breakdown' : 'service'
+export const kindOf = (t?: JobType, j?: Pick<Job, 'ev'>): FieldKind => j && isInstallPhase(j) ? 'installation' : t?.evKind === 'Assessment' ? 'assessment' : t?.evKind === 'Installation' ? 'installation' : t?.code === 'BRK' || /break/i.test(t?.name || '') ? 'breakdown' : 'service'
 
 /** Jobs a phone should still be able to see. Invoiced and closed jobs leave the phone. */
 const onPhone = (j: Job) => !!j.technicianId && !['Invoiced', 'Closed'].includes(j.status)
@@ -20,12 +20,12 @@ export function toFieldJob(j: Job, s: Pick<AppState, 'customers' | 'sites' | 'jo
   const site = s.sites.find(x => x.id === j.siteId)
   const t = s.jobTypes.find(x => x.id === j.jobTypeId)
   return {
-    id: j.id, jobNo: j.jobNo, subject: j.subject, typeName: t?.name || 'Job', kind: kindOf(t), status: j.status, onHold: !!j.holdSince,
+    id: j.id, jobNo: j.jobNo, subject: j.subject, typeName: t?.name || 'Job', kind: kindOf(t, j), status: j.status, onHold: !!j.holdSince,
     customer: c?.name || 'Customer', contactName: c?.contact || '', contactPhone: j.contactPhone || c?.phone || '',
     siteName: site?.name || '', address: j.contactAddress || site?.address || '', area: site?.area || '', lat: site?.lat, lng: site?.lng,
     scheduledAt: j.scheduledAt, slaDue: j.slaDue, officeRemarks: j.remarks || '', technicianId: j.technicianId || '',
     startTime: j.startTime, endTime: j.endTime, completedAt: j.completedAt, field: j.field ?? emptyProgress(), version: 0,
-    installForm: kindOf(t) === 'installation' ? installFormFor(principalCode(j.principalId)) : undefined,
+    installForm: kindOf(t, j) === 'installation' ? installFormFor(principalCode(j.principalId)) : undefined,
   }
 }
 

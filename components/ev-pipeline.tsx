@@ -16,7 +16,7 @@ import type { Job } from '@/lib/types'
 const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kuala_Lumpur' }) : '')
 const money = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2 })}`
 
-function AssessmentForm({ job }: { job: Job }) {
+export function AssessmentForm({ job }: { job: Job }) {
   const minPhotos = useStore(s => s.settings.minAssessmentPhotos)
   const [photos, setPhotos] = useState<string[]>([])
   const [measurements, setMeasurements] = useState('')
@@ -129,7 +129,7 @@ export function EvWorkflowPanel({ job }: { job: Job }) {
   const ev = job.ev
   const settings = useStore(s => s.settings)
   const documents = useStore(s => s.documents)
-  const jobs = useStore(s => s.jobs)
+  const technician = useStore(s => s.users.find(u => u.id === job.technicianId)?.name)
   const role = useStore(s => s.users.find(u => u.id === s.currentUserId)?.role)
   const quote = useCommercialStore(s => s.quotations.find(q => q.id === ev?.quoteId))
   useStore(s => s.demoOffset)
@@ -138,7 +138,6 @@ export function EvWorkflowPanel({ job }: { job: Job }) {
   const admin = role === 'admin'
   const deadlines = isChargeSini(job) ? evDeadlines(job, settings) : []
   const docs = documents.filter(d => d.jobId === job.id && ['Technical Assessment Form', 'Installation Report'].includes(d.docType))
-  const install = jobs.find(j => j.id === ev.installJobId)
   const decline = () => {
     const reason = window.prompt('Reason the customer declined')
     if (reason?.trim()) { recordQuoteOutcome(job.id, 'Declined', reason.trim()); toast.success('Case marked lost') }
@@ -154,7 +153,7 @@ export function EvWorkflowPanel({ job }: { job: Job }) {
 
       {ev.status === 'Lead' && !ev.at.ack && admin && <button className="button primary" onClick={() => { acknowledgeLead(job.id); toast.success('Lead acknowledged') }}>Acknowledge lead</button>}
       {ev.status === 'Lead' && !job.scheduledAt && <p className="muted">Assign a technician and date from Next actions to book the assessment.</p>}
-      {ev.status === 'Lead' && staff && <AssessmentForm job={job} />}
+      {ev.status === 'Lead' && staff && !!job.scheduledAt && <p className="muted">Record the site assessment under Checklist and evidence.</p>}
 
       {ev.status === 'Assessed' && admin && <Link className="button primary" href={`/quotations/new?jobId=${job.id}`}>Prepare quotation</Link>}
 
@@ -175,10 +174,16 @@ export function EvWorkflowPanel({ job }: { job: Job }) {
         </div>
       )}
 
-      {ev.status === 'Scheduled' && install && (
+      {ev.status === 'Paid' && job.scheduleState === 'Draft' && job.bookingOptions && (
         <div className="ev-form">
-          <p>Installation booked for {fmt(install.scheduledAt)}{install.technicianId ? ` with ${useStore.getState().users.find(u => u.id === install.technicianId)?.name}` : ''}. <Link className="link" href={`/jobs/${install.id}`}>Open installation job</Link></p>
-          {staff && <button className="button primary" onClick={() => { evOnInstalled(install.id); toast.success('Installation completed. Report generated and emailed.') }}>Mark installation complete</button>}
+          <p>The customer sent their dates: {[job.bookingOptions.preferred, ...job.bookingOptions.options].map(d => fmt(d)).join(' or ')}. Confirm one from Next actions.</p>
+        </div>
+      )}
+
+      {ev.status === 'Scheduled' && (
+        <div className="ev-form">
+          <p>Installation booked for {fmt(job.scheduledAt)}{job.technicianId ? ` with ${technician}` : ''}. The technician fills in the installation form under Checklist &amp; Evidence.</p>
+          {staff && <button className="button primary" onClick={() => { evOnInstalled(job.id); toast.success('Installation completed. Report generated and emailed.') }}>Mark installation complete</button>}
         </div>
       )}
 

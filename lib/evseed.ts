@@ -108,21 +108,18 @@ export function buildEvSeed() {
 
     if (at.paid) {
       evi += 1
-      const iNo = `EVI-${String(evi).padStart(6, '0')}`
-      const iId = `evi${evi}`
       const done = !!at.installed
       const booked = !!at.scheduled
       const when = spec.status === 'Scheduled' ? (evi % 2 ? seedDate('2026-11-06T10:00:00+08:00') : seedDate('2026-11-10T14:00:00+08:00')) : at.installed
-      const installJob: Job = {
-        id: iId, jobNo: iNo, subject: `EV charger installation: ${name}`, jobTypeId: 'jt4', customerId: cid, siteId: sid, principalId: spec.principal, parentJobId: jobId,
-        status: done ? 'Completed' : booked ? 'Assigned' : 'Created', channel: 'Portal', technicianId: booked ? tech : undefined,
-        createdAt: at.paid!, slaDue: hoursAfter(at.paid!, 72), pausedMs: 0, tenant_id: T, scheduledAt: booked ? when : undefined, completedAt: at.installed, selfService: booked,
-      } as Job
-      jobs.push(installJob)
-      ev.installJobId = iId
+      // The same job carries on from assessment into installation.
+      Object.assign(evaJob, {
+        status: done ? 'Completed' : booked ? 'Assigned' : 'Created', technicianId: booked ? tech : undefined, scheduledAt: booked ? when : undefined,
+        completedAt: at.installed, selfService: true, jobSize: 'Big', slot: 'BIG',
+      })
+      ev.assessmentAt = scheduledEva
+      history.push({ id: `evih${evi}`, jobId, userId: 'u2', event: 'Payment received. Installation booking opened', toStatus: evaJob.status, at: at.paid! })
       ev.bookingToken = `evb-${jobNo.toLowerCase()}`
       ev.payment = { amount: 2600 + (i % 5) * 120, date: at.paid!.slice(0, 10), ref: `FPX-${70000 + i * 13}` }
-      history.push({ id: `evih${evi}`, jobId: iId, userId: 'u2', event: 'Installation job created after payment', toStatus: installJob.status, at: at.paid! })
       if (at.installed) {
         const code = PRINCIPAL_CODES[spec.principal]
         const ctx = { job: evaJob, principal: code, customer: customers[i], site: sites[i], technician: ['Farid Rahman', 'Kumar Raj', 'Hafiz Omar'][i % 3], quoteNo: undefined }
