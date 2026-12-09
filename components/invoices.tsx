@@ -11,6 +11,7 @@ import { dispatch } from '@/lib/messaging'
 import { can } from '@/lib/rbac'
 import { E_INVOICE_NOTE } from '@/lib/invoicing'
 import { downloadInvoicePdf } from '@/lib/pdf'
+import { isEvJob } from '@/lib/jobno'
 import { invoiceProfit } from '@/lib/profit'
 import { useCan } from '@/components/access'
 
@@ -76,7 +77,7 @@ export function InvoiceDetail({ id }: { id: string }) {
   if (!invoice) return <AppShell><EmptyState title="Invoice not found" helper="Return to the invoice list." action={<Link className="button secondary" href="/invoices">Back to invoices</Link>} /></AppShell>
 
   const canEdit = can(role, 'invoice', 'U')
-  const isEv = !!job && ['EVA', 'EVI'].some(p => invoice.jobNo.startsWith(p)) || invoice.jobNo.startsWith('EV')
+  const isEv = !!job && isEvJob(job)
   const stepIndex = steps.indexOf(invoice.status)
 
   const sendForSignOff = () => {

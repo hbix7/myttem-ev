@@ -6,6 +6,7 @@ import { AppShell, ExportMenu, PageHeader, ShellSkeleton, StatusPill, initials, 
 import { useStore } from '@/lib/store'
 import { useCommercialStore } from '@/lib/store/commercial'
 import { computeKpis, technicianUtilisation, weeklyVolume } from '@/lib/metrics'
+import { isEvJob } from '@/lib/jobno'
 
 const statuses = ['Created', 'Assigned', 'In Progress', 'Completed', 'Invoiced', 'Closed'] as const
 const statusTone: Record<string, string> = { Created: 'slate', Assigned: 'blue', 'In Progress': 'amber', Completed: 'green', Invoiced: 'violet', Closed: 'grey' }
@@ -118,7 +119,7 @@ export default function Dashboard() {
 
           <section className="panel">
             <div className="panel-heading"><h2>EV deadline watchlist</h2><Link href="/ev/deadlines" className="view-all">View all<ArrowRight size={14} /></Link></div>
-            {jobs.filter(j => j.jobNo.startsWith('EVA') || j.jobNo.startsWith('EVI')).slice(0, 5).map(j => (
+            {jobs.filter(isEvJob).slice(0, 5).map(j => (
               <div className="watch-row" key={j.id}>
                 <Link href={`/jobs/${j.id}`}><strong className="mono">{j.jobNo}</strong><span>{j.subject}</span></Link>
                 <span className="countdown due-soon">D{Math.min(6, (j.id.charCodeAt(1) || 1) % 6 + 1)} · due soon</span>

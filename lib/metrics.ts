@@ -1,5 +1,6 @@
 import { getNow } from './clock'
 import { slaInfo, isClosed } from './selectors'
+import { isEvAssessment, isEvInstallation } from './jobno'
 import type { Job, JobType, User } from './types'
 import type { Invoice, Quotation } from './store/commercial'
 
@@ -31,9 +32,9 @@ export function computeKpis(jobs: Job[], jobTypes: JobType[], quotations: Quotat
   const typeOf = (j: Job) => jobTypes.find(t => t.id === j.jobTypeId)
   const open = jobs.filter(isOpen)
   const states = open.map(j => ({ job: j, info: slaInfo(j, typeOf(j)) }))
-  const evaJobs = jobs.filter(j => j.jobNo.startsWith('EVA'))
+  const evaJobs = jobs.filter(isEvAssessment)
   const evaDone = evaJobs.filter(j => isClosed(j))
-  const evi = jobs.filter(j => j.jobNo.startsWith('EVI'))
+  const evi = jobs.filter(isEvInstallation)
   const completedJobs = jobs.filter(isClosed)
   return {
     open: open.length,

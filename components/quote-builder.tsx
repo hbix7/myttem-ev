@@ -12,6 +12,7 @@ import {
   type PrincipalCode, type QuoteLine,
 } from '@/lib/store/commercial'
 import { evOnQuoteLinked, evOnQuoteSent, principalCode } from '@/lib/ev'
+import { isEvJob } from '@/lib/jobno'
 
 const CHARGER_MODELS = ['7kW AC', '11kW AC', '22kW AC', '60kW DC', 'Other']
 const money = (n: number) => `RM ${n.toLocaleString('en-MY', { minimumFractionDigits: 2 })}`
@@ -40,7 +41,7 @@ export function QuoteBuilder() {
   const [ready, setReady] = useState(false)
 
   const customerJobs = useMemo(
-    () => jobs.filter(j => j.customerId === customerId && (j.jobNo.startsWith('EV') || !!j.ev)),
+    () => jobs.filter(j => j.customerId === customerId && isEvJob(j)),
     [jobs, customerId],
   )
   const knownVehicles = useMemo(() => Array.from(new Set(jobs.map(j => j.ev?.vehicle).filter(Boolean) as string[])), [jobs])
