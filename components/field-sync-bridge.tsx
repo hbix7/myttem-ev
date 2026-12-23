@@ -1,7 +1,6 @@
 'use client'
 import { useEffect } from 'react'
 import { useStore } from '@/lib/store'
-import { useInstallFormStore } from '@/lib/store/installforms'
 import { applyEventToOffice, buildSnapshot } from '@/lib/fieldsync/office'
 import type { StoredFieldEvent } from '@/lib/fieldsync/contract'
 
@@ -53,9 +52,7 @@ export function FieldSyncBridge() {
     const start = () => {
       if (stopped) return
       const schedule = () => { clearTimeout(debounce); debounce = setTimeout(() => void push(), 300) }
-      const unStore = useStore.subscribe(schedule)
-      const unForms = useInstallFormStore.subscribe(schedule)
-      unsubscribe = () => { unStore(); unForms() }
+      unsubscribe = useStore.subscribe(schedule)
       void push(true).then(pull)
       timers.push(setInterval(() => void pull(), POLL_MS), setInterval(() => void push(true), HEARTBEAT_MS))
     }

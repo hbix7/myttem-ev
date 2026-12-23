@@ -22,38 +22,8 @@ export interface FieldProgress {
   signedBy: string
   chop: boolean
   notes: string
-  /** Answers to the principal's installation form, keyed by field id (tests use `test.<id>` and `test.<id>.result`). */
+  /** Answers to the principal's assessment and installation forms. Keys are prefixed `a.` or `i.` (see lib/fieldsync/forms.ts). */
   form?: Record<string, string>
-  updatedAt?: string
-}
-
-/** A principal's installation form. The office edits it; phones receive a copy on every installation job. */
-export type FormFieldType = 'text' | 'number' | 'choice' | 'qty' | 'custom'
-
-export interface InstallFormField {
-  id: string
-  label: string
-  type: FormFieldType
-  unit?: string
-  options?: string[]
-  /** Adds an "Others" option with a free text box. Stored as `Other: <text>`. */
-  allowOther?: boolean
-  required?: boolean
-  placeholder?: string
-  /** Only shown (and required) while another field has this value. */
-  showIf?: { id: string; equals: string }
-}
-
-export interface InstallFormSection { id: string; title: string; hint?: string; fields: InstallFormField[] }
-
-export interface InstallFormTest { id: string; label: string; options: string[]; result?: { label: string; unit?: string } }
-
-export interface InstallFormTemplate {
-  id: string
-  name: string
-  principalCode: string
-  sections: InstallFormSection[]
-  tests: InstallFormTest[]
   updatedAt?: string
 }
 
@@ -77,12 +47,12 @@ export interface FieldJob {
   slaDue: string
   officeRemarks: string
   technicianId: string
+  /** Principal code (UPE, ZEEKR, SANGITECH, PROTON, CHARGESINI) for EV jobs, which picks the forms. */
+  principal?: string
   startTime?: string
   endTime?: string
   completedAt?: string
   field: FieldProgress
-  /** The principal's installation form, present on installation jobs whose principal has one. */
-  installForm?: InstallFormTemplate
   /** Bumped by the server every time the office copy of this job changes. */
   version: number
 }
@@ -153,54 +123,19 @@ export const PHOTO_SLOTS: Record<FieldKind, string[]> = {
   breakdown: ['Fault found', 'After repair'],
 }
 
-export const OTHER_PREFIX = 'Other:'
-export const isOtherValue = (v?: string) => !!v && v.startsWith(OTHER_PREFIX)
-export const testKey = (id: string) => `test.${id}`
-export const testResultKey = (id: string) => `test.${id}.result`
-
-export const fieldVisible = (f: InstallFormField, form: Record<string, string>) => !f.showIf || form[f.showIf.id] === f.showIf.equals
-
-/** A required, visible field is missing when it is empty, or when "Others" was picked but nothing was typed. */
-export const fieldMissing = (f: InstallFormField, form: Record<string, string>) => {
-  if (!f.required || !fieldVisible(f, form)) return false
-  const v = (form[f.id] || '').trim()
-  return !v || v === OTHER_PREFIX
-}
-
-/** Labels of everything the technician still has to fill in on the installation form. */
-export function formMissing(t: InstallFormTemplate, form: Record<string, string> = {}): string[] {
-  const out = t.sections.flatMap(s => s.fields.filter(f => fieldMissing(f, form)).map(f => f.label))
-  t.tests.forEach(x => { if (!form[testKey(x.id)]) out.push(x.label) })
-  return out
-}
-
-/** How a captured value reads on paper: blank quantities are "NA", "Other: 40A" is "40A". */
-export function showValue(f: InstallFormField, form: Record<string, string> = {}) {
-  const v = (form[f.id] || '').trim()
-  if (f.type === 'custom') return v ? `${form[`${f.id}:label`] || f.label}: ${v}${f.unit ? ` ${f.unit}` : ''}` : ''
-  if (!v) return f.type === 'qty' ? 'NA' : '—'
-  const text = isOtherValue(v) ? v.slice(OTHER_PREFIX.length).trim() || '—' : v
-  return f.unit && !['choice'].includes(f.type) ? `${text} ${f.unit}` : text
-}
-
 /** What still blocks the technician from completing the job. Empty means ready. */
 export function missingForCompletion(job: FieldJob): string[] {
   const f = job.field
   const out: string[] = []
+  if (job.kind === 'assessment' || job.kind === 'installation') {
+    // The principal's form holds the readings, photos and both signatures, and is validated when it is submitted.
+    const done = f.form?.[`${job.kind === 'assessment' ? 'a' : 'i'}._submittedAt`]
+    return done ? [] : [job.kind === 'assessment' ? 'assessment checklist' : 'installation report']
+  }
   const shots = PHOTO_SLOTS[job.kind].filter(s => !f.photos.includes(s)).length
   if (shots) out.push(`${shots} photo${shots > 1 ? 's' : ''}`)
-  if (job.kind === 'assessment') {
-    if (!f.measurements.run || !f.measurements.db) out.push('measurements')
-  } else if (job.kind === 'installation' && job.installForm) {
-    const left = formMissing(job.installForm, f.form).length
-    if (left) out.push(`${left} installation form field${left > 1 ? 's' : ''}`)
-    if (!f.chop) out.push('company chop')
-  } else {
-    const left = CHECKLISTS[job.kind].filter(c => !f.checklist.includes(c.id)).length
-    if (left) out.push(`${left} checklist item${left > 1 ? 's' : ''}`)
-    if (job.kind === 'installation' && !f.serial.trim()) out.push('charger serial')
-    if (job.kind === 'installation' && !f.chop) out.push('company chop')
-  }
+  const left = CHECKLISTS[job.kind].filter(c => !f.checklist.includes(c.id)).length
+  if (left) out.push(`${left} checklist item${left > 1 ? 's' : ''}`)
   if (!f.signedBy.trim()) out.push('customer signature')
   return out
 }
