@@ -38,6 +38,16 @@ export function buildSnapshot(s: AppState): Omit<FieldSnapshot, 'version' | 'upd
 
 const describe = (ev: StoredFieldEvent) => ({ start: 'started work', end: 'stopped the job timer', complete: 'completed the job', signature: `captured the customer signature (${ev.value})`, photo: `${ev.value === 'false' ? 'removed' : 'took'} photo "${ev.key}"`, chop: 'captured the company chop', checklist: `${ev.value === 'false' ? 'unticked' : 'ticked'} a checklist item`, measurements: 'updated measurements', serial: `recorded charger serial ${ev.value}`, notes: 'updated site notes', form: 'updated the installation form' }[ev.type])
 
+/** Moves an EV case to Assessed from the assessment form stored on its job. Used when a phone completes the job and when the office submits the form on site. */
+export function completeAssessmentFromForm(jobId: string): boolean {
+  const job = useStore.getState().jobs.find(j => j.id === jobId)
+  if (!job?.ev) return false
+  const a = scopeValues(job.field?.form, 'assessment')
+  const def = getForm(principalCode(job.principalId), 'assessment')
+  const photos = def.sections.flatMap(s => s.fields).filter(x => x.type === 'photo').reduce((n, x) => n + photoList(a[x.id]).length, 0)
+  return recordAssessment(job.id, { photos, measurements: `Cable length ${a.cableLen || '—'} m; phase ${a.phase || '—'}`, remarks: effectiveRemarks(def, a), checklist: { form: true } }, true).ok
+}
+
 /** Applies one phone event to the office records. Must stay synchronous so the cursor and the store move together. */
 export function applyEventToOffice(ev: StoredFieldEvent) {
   const st = useStore.getState()
@@ -90,11 +100,7 @@ export function applyEventToOffice(ev: StoredFieldEvent) {
     const f = next.field
     let done = false
     if (next.kind === 'assessment' && job.ev) {
-      const a = scopeValues(f.form, 'assessment')
-      const def = getForm(principalCode(job.principalId), 'assessment')
-      const photos = def.sections.flatMap(s => s.fields).filter(x => x.type === 'photo').reduce((n, x) => n + photoList(a[x.id]).length, 0)
-      const r = recordAssessment(job.id, { photos, measurements: `Cable length ${a.cableLen || '—'} m; phase ${a.phase || '—'}`, remarks: effectiveRemarks(def, a), checklist: { form: true } }, true)
-      done = r.ok
+      done = completeAssessmentFromForm(job.id)
     }
     if (!done) useStore.getState().completeJob(job.id)
     if (next.kind === 'installation') evOnInstalled(job.id)
