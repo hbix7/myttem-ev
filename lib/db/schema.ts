@@ -10,6 +10,9 @@ export const fieldSyncState = pgTable('field_sync_state', {
   jobs: jsonb('jobs').$type<FieldJob[]>().notNull().default([]),
   officeAppliedSeq: bigint('office_applied_seq', { mode: 'number' }).notNull().default(0),
   officeSeenAt: timestamp('office_seen_at', { withTimezone: true, mode: 'date' }),
+  /** The office browser whose snapshot is currently published, and when its records were last edited. */
+  sourceId: text('source_id'),
+  sourceRev: bigint('source_rev', { mode: 'number' }).notNull().default(0),
 })
 
 /** What technicians did on Myttem Field, in arrival order. */

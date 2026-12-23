@@ -34,7 +34,7 @@ async function lockState(tx: Tx) {
 
 async function readState(q: Db | Tx = db) {
   const [s] = await q.select().from(fieldSyncState).where(eq(fieldSyncState.id, STATE_ID))
-  return s ?? { id: STATE_ID, version: 0, updatedAt: new Date(0), technicians: [], jobs: [], officeAppliedSeq: 0, officeSeenAt: null }
+  return s ?? { id: STATE_ID, version: 0, updatedAt: new Date(0), technicians: [], jobs: [], officeAppliedSeq: 0, officeSeenAt: null, sourceId: null, sourceRev: 0 }
 }
 
 const pendingEvents = (q: Db | Tx, appliedSeq: number, jobIds?: string[]) =>
@@ -57,10 +57,20 @@ export async function jobsFor(technicianId: string | null): Promise<FieldSnapsho
   return { contract: CONTRACT_VERSION, version: s.version, updatedAt: s.updatedAt.toISOString(), technicians: s.technicians, jobs: overlay(mine, pending.map(toStored)), officeOnline, pendingForOffice: count }
 }
 
-/** An office browser pushes what technicians should see. Versions are bumped only for jobs that really changed. */
-export async function putSnapshot(input: { technicians: FieldTechnician[]; jobs: FieldJob[]; appliedSeq: number }) {
+const SOURCE_STALE_MS = 60_000
+
+/**
+ * An office browser pushes what technicians should see. Versions are bumped only for jobs that really changed.
+ * Every office browser has its own records, so only one of them may publish at a time: the one whose records
+ * were edited most recently. A browser that is not the publisher is ignored until it edits something, or until
+ * the publisher has been silent for a minute.
+ */
+export async function putSnapshot(input: { technicians: FieldTechnician[]; jobs: FieldJob[]; appliedSeq: number; sourceId: string; sourceRev: number }) {
   return db.transaction(async tx => {
     const s = await lockState(tx)
+    const silent = !s.officeSeenAt || Date.now() - s.officeSeenAt.getTime() > SOURCE_STALE_MS
+    const accepted = !s.sourceId || s.sourceId === input.sourceId || input.sourceRev > s.sourceRev || silent
+    if (!accepted) return { accepted: false as const, version: s.version, officeAppliedSeq: s.officeAppliedSeq }
     const [{ top }] = await tx.select({ top: max(fieldSyncEvents.seq) }).from(fieldSyncEvents)
     const lastSeq = Number(top ?? 0)
     const before = new Map(s.jobs.map(j => [j.id, j]))
@@ -75,12 +85,12 @@ export async function putSnapshot(input: { technicians: FieldTechnician[]; jobs:
     const officeAppliedSeq = Math.max(s.officeAppliedSeq, Math.min(input.appliedSeq, lastSeq))
     const version = changed ? s.version + 1 : s.version
     await tx.update(fieldSyncState)
-      .set({ officeAppliedSeq, officeSeenAt: now, ...(changed ? { jobs, technicians: input.technicians, version, updatedAt: now } : {}) })
+      .set({ officeAppliedSeq, officeSeenAt: now, sourceId: input.sourceId, sourceRev: Math.max(input.sourceRev, s.sourceId === input.sourceId ? s.sourceRev : 0), ...(changed ? { jobs, technicians: input.technicians, version, updatedAt: now } : {}) })
       .where(eq(fieldSyncState.id, STATE_ID))
     // Keep events the office still needs, plus a tail for the record.
     const trimTo = Math.min(officeAppliedSeq, lastSeq - KEEP_EVENTS)
     if (trimTo > 0) await tx.delete(fieldSyncEvents).where(lte(fieldSyncEvents.seq, trimTo))
-    return { version, officeAppliedSeq }
+    return { accepted: true as const, version, officeAppliedSeq }
   })
 }
 
