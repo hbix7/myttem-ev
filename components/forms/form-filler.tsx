@@ -15,9 +15,24 @@ interface Props {
 }
 
 /** Draws any form definition. All behaviour (reveals, pricing, validation) comes from the definition. */
-export function FormFiller({ def, values, onChange, technicians, prefill, disabled = false, onSubmit }: Props) {
+export function FormFiller({ def, values: stored, onChange, technicians, prefill, disabled = false, onSubmit }: Props) {
   const [showErrors, setShowErrors] = useState(false)
   const filled = useRef('')
+
+  // Before the job is started the form is read-only and nothing is stored yet, so show what the job already knows instead of empty boxes.
+  const values = useMemo(() => {
+    if (!disabled) return stored
+    const shown = { ...stored }
+    for (const f of allFields(def)) {
+      if (shown[f.id]) continue
+      const known = f.prefill ? prefill[f.prefill] : undefined
+      if (known) {
+        const options = f.optionsFrom === 'technicians' ? technicians : f.options
+        shown[f.id] = options && f.type === 'select' && !options.includes(known) ? `${OTHER_PREFIX} ${known}` : known
+      } else if (f.defaultToday) shown[f.id] = f.type === 'datetime' ? nowLocal() : todayLocal()
+    }
+    return shown
+  }, [disabled, stored, def, prefill, technicians])
 
   // Fill what the job already knows, and today's date, once per form. Anything typed is left alone.
   useEffect(() => {

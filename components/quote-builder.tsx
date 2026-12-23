@@ -9,8 +9,9 @@ import { Price } from '@/components/commercial'
 import { useStore } from '@/lib/store'
 import {
   useCommercialStore, quoteTotal, rateCardLabel, CUSTOM_ITEM_ID, PRINCIPAL_CODES, PRINCIPAL_NAMES,
-  type PrincipalCode, type QuoteLine,
+  type AssessmentSnapshot, type PrincipalCode, type QuoteLine,
 } from '@/lib/store/commercial'
+import { assessedQuote, lineChange, type AssessedLine } from '@/lib/fieldsync/quote-lines'
 import { evOnQuoteLinked, evOnQuoteSent, principalCode } from '@/lib/ev'
 import { isEvJob } from '@/lib/jobno'
 
@@ -21,6 +22,12 @@ const catalogueLine = (itemId: string, principal: PrincipalCode, items: ReturnTy
   const price = items.find(x => x.id === itemId)?.prices[principal] ?? 0
   return { itemId, qty, unitPrice: price, originalUnitPrice: price }
 }
+
+/** Assessment items are priced by the assessment form, so they go in as editable lines rather than rate card items. */
+const assessmentLine = (l: AssessedLine): QuoteLine => ({
+  itemId: CUSTOM_ITEM_ID, code: 'ASSESS', description: l.label, qty: l.qty, unitPrice: l.unitPrice, originalUnitPrice: l.unitPrice,
+  assessKey: l.key, assessedQty: l.qty, assessedUnitPrice: l.unitPrice,
+})
 
 export function QuoteBuilder() {
   const router = useRouter()
@@ -38,6 +45,7 @@ export function QuoteBuilder() {
   const [chargerModel, setChargerModel] = useState(CHARGER_MODELS[0])
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<QuoteLine[]>([])
+  const [assessment, setAssessment] = useState<AssessmentSnapshot>()
   const [ready, setReady] = useState(false)
 
   const customerJobs = useMemo(
@@ -56,7 +64,15 @@ export function QuoteBuilder() {
     if (!keepCustomer) setCustomerId(job.customerId)
     const code = principalCode(job.principalId)
     setPrincipal(code)
-    setLines(ls => repriceTo(code, ls))
+    const built = assessedQuote(job, code)
+    if (built) {
+      setLines(built.lines.map(assessmentLine))
+      setAssessment({ total: built.total, lines: built.lines })
+      setNotes(n => n || built.calcText)
+    } else {
+      setAssessment(undefined)
+      setLines(ls => ls.filter(l => !l.assessKey).length ? repriceTo(code, ls.filter(l => !l.assessKey)) : [catalogueLine('svc2', code, items)])
+    }
     if (job.ev?.vehicle) setVehicle(job.ev.vehicle)
     if (job.ev?.chargerModel && CHARGER_MODELS.includes(job.ev.chargerModel)) setChargerModel(job.ev.chargerModel)
   }
@@ -69,6 +85,20 @@ export function QuoteBuilder() {
     setReady(true)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // The store can finish loading the submitted form after the page opens, so apply it as soon as it arrives, unless the lines were already changed by hand.
+  useEffect(() => {
+    if (!ready || !jobId || assessment) return
+    const job = jobs.find(j => j.id === jobId)
+    if (!job) return
+    const built = assessedQuote(job, principalCode(job.principalId))
+    if (!built) return
+    const untouched = lines.length <= 1 && lines.every(l => l.itemId === 'svc2' && !l.assessKey)
+    if (!untouched) return
+    setLines(built.lines.map(assessmentLine))
+    setAssessment({ total: built.total, lines: built.lines })
+    setNotes(n => n || built.calcText)
+  }, [ready, jobId, jobs, assessment, lines])
 
   const changeCustomer = (id: string) => {
     setCustomerId(id)
@@ -97,7 +127,7 @@ export function QuoteBuilder() {
     const id = createQuote({
       jobId: job?.id ?? '', jobNo: job?.jobNo ?? '—', customer: customer.name, customerId: customer.id,
       vehicle: vehicle.trim() || undefined, chargerModel, notes: notes.trim() || undefined,
-      principal, lines, status: send ? (high ? 'Pending owner approval' : 'Sent') : 'Draft', reminders: [],
+      principal, lines, assessment: job && assessment ? assessment : undefined, status: send ? (high ? 'Pending owner approval' : 'Sent') : 'Draft', reminders: [],
     })
     if (job?.ev) {
       evOnQuoteLinked(job.id, id)
@@ -173,11 +203,12 @@ export function QuoteBuilder() {
                       {items.map(x => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}
                     </select>
                     {custom && <input className="field-input quote-desc" aria-label="Description" placeholder="Describe the item or service" value={l.description ?? ''} onChange={e => setLine(i, { description: e.target.value })} />}
-                    <input className="field-input qty" aria-label="Quantity" type="number" min="1" value={l.qty} onChange={e => setLine(i, { qty: Number(e.target.value) })} />
+                    <input className="field-input qty" aria-label="Quantity" type="number" min="0" step="any" value={l.qty} onChange={e => setLine(i, { qty: Number(e.target.value) })} />
                     {custom
                       ? <input className="field-input quote-price" aria-label="Unit price" type="number" min="0" step="0.01" value={l.unitPrice} onChange={e => setLine(i, { unitPrice: Number(e.target.value), originalUnitPrice: Number(e.target.value) })} />
                       : <span className="muted">{money(l.unitPrice)} each</span>}
                     <strong>{money(l.qty * l.unitPrice)}</strong>
+                    {l.assessKey && <span className="muted" style={{ fontSize: 12 }}>{lineChange(l) === 'unchanged' ? 'From assessment' : 'Changed from assessment'}</span>}
                     <button className="button ghost sm" aria-label="Remove line" onClick={() => setLines(ls => ls.filter((_, n) => n !== i))}><Trash2 size={14} /></button>
                   </div>
                 )

@@ -7,7 +7,7 @@ import { AppShell, EmptyState, PageHeader, StatusPill, useHydrated } from '@/com
 import { useStore } from '@/lib/store'
 import { useCommercialStore } from '@/lib/store/commercial'
 import { Price } from '@/components/commercial'
-import { AssessmentForm, EvStageStepper, EvWorkflowPanel } from '@/components/ev-pipeline'
+import { EvStageStepper, EvWorkflowPanel } from '@/components/ev-pipeline'
 import { TrackerDetailsCard } from '@/components/job/tracker-details'
 import { jobTabs } from '@/components/job/tabs'
 import { getNow } from '@/lib/clock'
@@ -213,7 +213,6 @@ export default function JobDetail() {
             {tab === 'checklist' && (
               <section className="content-card">
                 <h2>Checklist and evidence</h2>
-                {job.ev?.status === 'Lead' && current.role !== 'portal' && <AssessmentForm job={job} />}
                 <FieldCapture job={job} kind={kindOf(type, job)} />
                 {store.answers.filter(a => a.jobId === job.id).length || attachments.length ? (
                   <ul className="plain-list">
