@@ -3,9 +3,10 @@ import { toast } from 'sonner'
 import { useStore } from '@/lib/store'
 import { useFieldStore } from '@/lib/store/field'
 import { recordAssessment, evOnInstalled, principalCode, isInstallPhase } from '@/lib/ev'
-import { installFormFor } from '@/lib/store/installforms'
 import { getNow } from '@/lib/clock'
 import type { AppState, Attachment, Job, JobType } from '@/lib/types'
+import { effectiveRemarks, photoList, scopeValues } from './forms'
+import { getForm } from './forms-config'
 import { applyFieldEvent, CONTRACT_VERSION, emptyProgress, type FieldJob, type FieldKind, type FieldSnapshot, type StoredFieldEvent } from './contract'
 
 /* Office side of the link with Myttem Field: turns office records into what phones see, and phone events into office records. */
@@ -25,7 +26,7 @@ export function toFieldJob(j: Job, s: Pick<AppState, 'customers' | 'sites' | 'jo
     siteName: site?.name || '', address: j.contactAddress || site?.address || '', area: site?.area || '', lat: site?.lat, lng: site?.lng,
     scheduledAt: j.scheduledAt, slaDue: j.slaDue, officeRemarks: j.remarks || '', technicianId: j.technicianId || '',
     startTime: j.startTime, endTime: j.endTime, completedAt: j.completedAt, field: j.field ?? emptyProgress(), version: 0,
-    installForm: kindOf(t, j) === 'installation' ? installFormFor(principalCode(j.principalId)) : undefined,
+    principal: j.ev ? principalCode(j.principalId) : undefined,
   }
 }
 
@@ -89,7 +90,10 @@ export function applyEventToOffice(ev: StoredFieldEvent) {
     const f = next.field
     let done = false
     if (next.kind === 'assessment' && job.ev) {
-      const r = recordAssessment(job.id, { photos: f.photos.length, measurements: `Cable run ${f.measurements.run} m; DB to charger ${f.measurements.db} m; ${f.measurements.supply}`, remarks: f.notes, checklist: { photos: true, measurements: true, signature: !!f.signedBy } })
+      const a = scopeValues(f.form, 'assessment')
+      const def = getForm(principalCode(job.principalId), 'assessment')
+      const photos = def.sections.flatMap(s => s.fields).filter(x => x.type === 'photo').reduce((n, x) => n + photoList(a[x.id]).length, 0)
+      const r = recordAssessment(job.id, { photos, measurements: `Cable length ${a.cableLen || '—'} m; phase ${a.phase || '—'}`, remarks: effectiveRemarks(def, a), checklist: { form: true } }, true)
       done = r.ok
     }
     if (!done) useStore.getState().completeJob(job.id)

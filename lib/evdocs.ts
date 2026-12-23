@@ -1,5 +1,5 @@
 import type { Customer, Job, Site } from './types'
-import { fieldVisible, showValue, testKey, testResultKey, type InstallFormTemplate } from './fieldsync/contract'
+import { formToLines, type FormDef, type Values } from './fieldsync/forms'
 
 export type EvDocType = 'Technical Assessment Form' | 'Installation Report'
 export type PrincipalCodeEv = 'UPE' | 'PROTON' | 'CHARGESINI' | 'ZEEKR' | 'SANGITECH'
@@ -47,26 +47,7 @@ export const EV_TEMPLATES: EvTemplate[] = (['UPE', 'PROTON', 'CHARGESINI', 'ZEEK
   }))
 ))
 
-export interface DocContext { job: Job; principal: PrincipalCodeEv; customer?: Customer; site?: Site; technician?: string; quoteNo?: string; quoteTotal?: number; installChecks?: Record<string, boolean>; form?: { template: InstallFormTemplate; values: Record<string, string> } }
-
-/** The principal's installation form, filled in, as report lines. */
-export function formLines(t: InstallFormTemplate, values: Record<string, string>, notes?: string): string[] {
-  const out: string[] = []
-  t.sections.forEach(sec => {
-    out.push('', sec.title)
-    sec.fields.filter(f => fieldVisible(f, values)).forEach(f => {
-      const v = showValue(f, values)
-      if (f.type === 'custom') { if (v) out.push(`- ${v}`) } else out.push(`- ${f.label}: ${v}`)
-    })
-  })
-  out.push('', 'Testing and commissioning')
-  t.tests.forEach(x => {
-    const result = values[testResultKey(x.id)]
-    out.push(`- ${x.label}: ${values[testKey(x.id)] || '—'}${result ? ` (${result}${x.result?.unit ? ` ${x.result.unit}` : ''})` : ''}`)
-  })
-  out.push('', 'Remarks', notes || 'None')
-  return out
-}
+export interface DocContext { job: Job; principal: PrincipalCodeEv; customer?: Customer; site?: Site; technician?: string; quoteNo?: string; quoteTotal?: number; installChecks?: Record<string, boolean>; form?: { def: FormDef; values: Values } }
 
 export function docFileName(type: EvDocType, ctx: DocContext) {
   return `${ctx.job.jobNo}-${type === 'Technical Assessment Form' ? 'TAF' : 'installation-report'}-${ctx.principal.toLowerCase()}.pdf`
@@ -96,19 +77,22 @@ export function buildDocLines(type: EvDocType, ctx: DocContext): string[] {
     const a = ev?.assessment
     lines.push(`Assessed by: ${ctx.technician || 'Not recorded'}`)
     lines.push(`Assessment date: ${a?.at ? a.at.slice(0, 10) : 'Not recorded'}`)
-    lines.push('', 'Checklist')
-    ASSESS_CHECKS.forEach(c => lines.push(`- ${c}: ${yesNo(a?.checklist?.[c])}`))
-    lines.push('', 'Measurements', a?.measurements || 'None recorded', '', 'Remarks', a?.remarks || 'None', '', `Photos attached: ${a?.photos ?? 0}`)
+    if (ctx.form) lines.push(...formToLines(ctx.form.def, ctx.form.values))
+    else {
+      lines.push('', 'Checklist')
+      ASSESS_CHECKS.forEach(c => lines.push(`- ${c}: ${yesNo(a?.checklist?.[c])}`))
+      lines.push('', 'Measurements', a?.measurements || 'None recorded', '', 'Remarks', a?.remarks || 'None', '', `Photos attached: ${a?.photos ?? 0}`)
+    }
   } else {
     lines.push(`Installed by: ${ctx.technician || 'Not recorded'}`)
     lines.push(`Installation date: ${ev?.at.installed ? ev.at.installed.slice(0, 10) : 'Not recorded'}`)
     if (ctx.quoteNo) lines.push(`Quotation: ${ctx.quoteNo}${ctx.quoteTotal ? ` (RM ${ctx.quoteTotal.toFixed(2)})` : ''}`)
-    if (ctx.form) lines.push(...formLines(ctx.form.template, ctx.form.values, job.field?.notes))
+    if (ctx.form) lines.push(...formToLines(ctx.form.def, ctx.form.values))
     else {
       lines.push('', 'Installation checklist')
       INSTALL_CHECKS.forEach(c => lines.push(`- ${c}: ${yesNo(ctx.installChecks?.[c] ?? true)}`))
     }
-    lines.push('', 'Customer sign-off: Obtained on site')
+    if (!ctx.form) lines.push('', 'Customer sign-off: Obtained on site')
   }
   if (PROVISIONAL.has(principal)) lines.push('', 'Note: this principal layout is provisional and not yet confirmed.')
   return lines

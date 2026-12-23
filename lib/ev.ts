@@ -5,7 +5,8 @@ import { inferLocation } from '@/lib/location'
 import { dispatch } from '@/lib/messaging'
 import { buildPdfDataUrl } from '@/lib/export'
 import { buildDocLines, docFileName, docTitle, type EvDocType } from '@/lib/evdocs'
-import { installFormFor } from '@/lib/store/installforms'
+import { getForm } from '@/lib/fieldsync/forms-config'
+import { isSubmitted, scopeValues } from '@/lib/fieldsync/forms'
 import type { EvCase, EvMilestone, EvStatus, GeneratedDocument, Job, Settings } from '@/lib/types'
 
 export const EV_STAGES: EvStatus[] = ['Lead', 'Assessed', 'Quoted', 'Follow-up', 'Accepted', 'Paid', 'Scheduled', 'Installed', 'Invoiced', 'Closed']
@@ -161,8 +162,8 @@ function makeDoc(jobId: string, type: EvDocType, send: boolean, installChecks?: 
   const site = s.sites.find(x => x.id === job.siteId)
   const tech = s.users.find(u => u.id === job.technicianId)?.name
   const quote = job.ev?.quoteId ? useCommercialStore.getState().quotations.find(q => q.id === job.ev?.quoteId) : undefined
-  const template = type === 'Installation Report' ? installFormFor(code) : undefined
-  const form = template && job.field?.form ? { template, values: job.field.form } : undefined
+  const kind = type === 'Installation Report' ? 'installation' as const : 'assessment' as const
+  const form = isSubmitted(job.field?.form, kind) ? { def: getForm(code, kind), values: scopeValues(job.field?.form, kind) } : undefined
   const ctx = { job, principal: code, customer, site, technician: tech, quoteNo: quote?.quoteNo, quoteTotal: quote?.total, installChecks, form }
   const dataUrl = buildPdfDataUrl(docTitle(type, code), buildDocLines(type, ctx))
   const principalName = s.principals.find(p => p.id === job.principalId)?.name
@@ -183,13 +184,14 @@ export function emailDoc(docId: string) {
   email(d.jobId, `${d.docType} ${job?.jobNo || ''}`, d.docType)
 }
 
-export function recordAssessment(jobId: string, data: { photos: number; measurements: string; remarks: string; checklist: Record<string, boolean> }) {
+/** `fromForm` is true when the principal's assessment form was already validated on submit, so photo and checklist minimums do not apply. */
+export function recordAssessment(jobId: string, data: { photos: number; measurements: string; remarks: string; checklist: Record<string, boolean> }, fromForm = false) {
   const job = findJob(jobId)
   if (!job?.ev) return { ok: false, message: 'This is not an EV case.' }
   const min = core().settings.minAssessmentPhotos
-  if (data.photos < min) return { ok: false, message: `Attach at least ${min} photos (${data.photos} so far).` }
+  if (!fromForm && data.photos < min) return { ok: false, message: `Attach at least ${min} photos (${data.photos} so far).` }
   if (!data.measurements.trim()) return { ok: false, message: 'Enter the cable route and distance measurements.' }
-  if (Object.values(data.checklist).filter(Boolean).length < Object.keys(data.checklist).length) return { ok: false, message: 'Tick every checklist item before submitting.' }
+  if (!fromForm && Object.values(data.checklist).filter(Boolean).length < Object.keys(data.checklist).length) return { ok: false, message: 'Tick every checklist item before submitting.' }
   const at = nowIso()
   patchCase(jobId, { status: 'Assessed', milestone: 'assessed', assessment: { ...data, at } })
   useStore.setState(st => ({ jobs: st.jobs.map(j => j.id === jobId ? { ...j, status: 'Completed', completedAt: at, endTime: j.endTime || at } : j) }))
